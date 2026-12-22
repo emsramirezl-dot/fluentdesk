@@ -132,7 +132,17 @@ const DICT = {
   "answer":"responder","reason":"razón","idea":"idea","ideas":"ideas","thought":"pensamiento / pensaba",
   "thoughts":"pensamientos","knowing":"sabiendo","saying":"diciendo","feeling":"sintiendo",
   "growing":"creciendo","changing":"cambiando","change":"cambio / cambiar","changed":"cambiaba",
-  "grew":"creció","become,":"convertirse,","born":"nacido","died":"murió","grew-up":"creció"
+  "grew":"creció","become,":"convertirse,","born":"nacido","died":"murió","grew-up":"creció",
+  /* contracciones frecuentes (FD-09) */
+  "i'm":"yo soy / estoy","i'll":"yo haré / voy a","i've":"yo he (have)","i'd":"yo habría / quería",
+  "it's":"es / está (it is)","that's":"eso es","there's":"hay (there is)","here's":"aquí está",
+  "don't":"no (do not)","doesn't":"no (does not)","didn't":"no lo hice (did not)",
+  "can't":"no puede (cannot)","won't":"no lo hará (will not)","wouldn't":"no lo haría",
+  "you're":"tú eres / estás","we're":"somos / estamos","they're":"ellos son / están",
+  "isn't":"no es / no está","aren't":"no son / no están","wasn't":"no era / no estaba",
+  "let's":"vamos a (let us)","what's":"qué es / qué pasa","who's":"quién es",
+  "couldn't":"no pudo / no podía","shouldn't":"no debería","haven't":"no han (have not)",
+  "hasn't":"no ha (has not)","hadn't":"no había (had not)","she's":"ella es / está","he's":"él es / está"
 };
 
 /* ---------- TEXTOS DE LECTURA ---------- */
@@ -326,16 +336,16 @@ const PRON_DRILLS = [
     id:"ship",
     title:"ship / sheep",
     ipa:"ʃɪp / ʃiːp",
-    why:"La /ɪ/ es corta y relajada (como una 'i' rápida); la /iː/ es larga y tensa, con la boca estirada. «ship» = barco, «sheep» = oveja. ¡No las mezcles!",
-    tip:"Di «iiiii» larga para sheep, y para ship hazla corta y floja: «sh» + «i» apenas abierta.",
+    why:"La /ɪ/ es corta y relajada, con la lengua casi neutra; la /iː/ es larga, tensa y con la boca estirada — además de durar más, cambia la calidad de la vocal. «ship» = barco, «sheep» = oveja. ¡No las mezcles!",
+    tip:"Di «iiiii» larga y tensa para sheep; para ship relaja todo y hazla corta: «sh» + vocal apenas abierta.",
     words:[{w:"ship",es:"barco"},{w:"sheep",es:"oveja"},{w:"sit",es:"sentarse"},{w:"seat",es:"asiento"},{w:"live",es:"vivir"},{w:"leave",es:"irse"},{w:"hit",es:"golpear"},{w:"heat",es:"calor"}]
   },
   {
     id:"think",
     title:"think / sink",
     ipa:"θɪŋk / sɪŋk",
-    why:"La «th» [θ] NO existe en español. Se pone la lengua entre los dientes y se saca aire. Si dices «sink» en vez de «think», dices «fregadero».",
-    tip:"Pon la punta de la lengua entre los dientes (mírate al espejo) y sopla suave. Con práctica deja de sentirse raro.",
+    why:"La «th» [θ] no existe en la mayoría de variedades del español (algunas, como la peninsular, sí tienen un sonido parecido con «z/c»). Se pone la lengua entre los dientes y se saca aire. Si dices «sink» en vez de «think», dices «fregadero».",
+    tip:"Pon la punta de la lengua entre los dientes (mírate al espejo) y sopla suave. Al principio se siente raro; con práctica, deja de serlo.",
     words:[{w:"think",es:"pensar"},{w:"sink",es:"fregadero"},{w:"thank",es:"agradecer"},{w:"sink?",es:"—"},{w:"thin",es:"delgado"},{w:"sin",es:"pecado"},{w:"three",es:"tres"},{w:"sea",es:"mar"}]
   },
   {

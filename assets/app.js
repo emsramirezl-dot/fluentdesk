@@ -8,15 +8,17 @@ const SAVE_KEY = "fluentdesk_v1";
 const DEFAULT_STATE = {
   xp: 0,
   streak: 0,
-  lastDay: null,          // "YYYY-MM-DD" del último día con actividad
+  lastDay: null,          // "YYYY-MM-DD" local del último día CON ACTIVIDAD
   daysActive: 0,
-  wordsTapped: [],        // palabras consultadas en lectura
-  readingsDone: [],       // ids de lecturas completadas
+  wordsTapped: [],        // palabras exploradas (no favoritas)
+  favorites: [],          // [{w, es}] guardadas explícitamente
+  readingsDone: [],       // ids de lecturas y libros completados
+  bookPos: {},            // bookId -> índice de párrafo donde ibas
   quizScores: {},         // readingId -> {correct, total}
-  pronScores: [],         // [{word, score, ts}]
+  pronScores: [],         // [{word, ok, self, score, ts}] solo automáticos
+  pronSelf: [],           // autoevaluaciones [{word, ok, ts}]
   pronDrillsDone: [],
   phraseState: {},        // id -> {box, due, seen, streak}
-  phrasesMastered: 0,
   challengeBest: {},
 };
 let S = loadState();
@@ -28,16 +30,25 @@ function loadState(){
   }catch(e){}
   return structuredClone(DEFAULT_STATE);
 }
-function save(){ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }
+function save(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }
+  catch(e){ toast("No pude guardar: almacenamiento lleno o bloqueado", "bad"); }
+}
 
-/* ---------- FECHA / RACHA ---------- */
-function todayKey(){ return new Date().toISOString().slice(0,10); }
-function checkStreak(){
-  const t = todayKey();
-  if(S.lastDay === t) return;
-  const yesterday = new Date(Date.now()-864e5).toISOString().slice(0,10);
-  if(S.lastDay === null) S.streak = 0;
-  else if(S.lastDay !== yesterday) S.streak = 0; // se rompió la racha
+/* ---------- ESCAPE (FD-01) ---------- */
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+/* ---------- FECHA LOCAL / RACHA (FD-04) ---------- */
+function dayKey(d=new Date()){
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function markActivity(){
+  const t = dayKey();
+  if(S.lastDay === t) return;          // ya registrada hoy
+  const y = dayKey(new Date(Date.now()-864e5));
+  S.streak = (S.lastDay===y) ? S.streak+1 : 1;  // consecutivo suma; día omitido reinicia a 1
   S.lastDay = t;
   S.daysActive += 1;
   save();
@@ -45,6 +56,7 @@ function checkStreak(){
 
 /* ---------- XP / NIVELES ---------- */
 function addXP(n, note){
+  markActivity();
   const before = levelOf(S.xp);
   S.xp += n;
   const after = levelOf(S.xp);
@@ -88,6 +100,13 @@ function navigate(view){
   document.getElementById("view-"+view).classList.add("active");
   document.querySelectorAll(".rail-link, .tab").forEach(b=>
     b.classList.toggle("active", b.dataset.view===view));
+  // FD-06: cambiar de vista cancela voz, karaoke y reconocimiento
+  stopSpeak();
+  if(typeof Reading!=="undefined" && Reading.stopSession) Reading.stopSession();
+  if(typeof Pron!=="undefined" && Pron.cancel) Pron.cancel();
+  if(typeof Phrases!=="undefined" && Phrases.cancelTimers) Phrases.cancelTimers();
+  wordPop.hidden = true;
+  if(view==="home") renderHome();
   if(view==="reading") Reading.renderList();
   if(view==="pronunciation") Pron.render();
   if(view==="phrases") Phrases.render();
@@ -136,15 +155,16 @@ if("speechSynthesis" in window){
   poll();
 }
 function speak(text, rate, onEnd){
-  if(!("speechSynthesis" in window)){ toast("Tu navegador no soporta voz sintética."); onEnd&&onEnd(); return; }
+  if(!("speechSynthesis" in window)){ toast("Tu navegador no soporta voz sintética."); onEnd&&onEnd(); return null; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = (VOICE && VOICE.lang) || "en-US";
   u.rate = (rate!=null ? rate : (VOICE_SETTINGS.rate!=null ? VOICE_SETTINGS.rate : 1));
   u.pitch = (VOICE_SETTINGS.pitch!=null ? VOICE_SETTINGS.pitch : 1);
-  if(VOICE) u.voice = VOICE;
+  if(VOICE){ try{ u.voice = VOICE; }catch(e){ /* objeto de voz inválido: usamos la predeterminada */ } }
   if(onEnd) u.onend = onEnd;
   speechSynthesis.speak(u);
+  return u;
 }
 function stopSpeak(){ if("speechSynthesis" in window) speechSynthesis.cancel(); }
 
@@ -158,6 +178,9 @@ function openVoiceModal(){
   voiceModal = document.createElement("div");
   voiceModal.className = "modal-overlay";
   voiceModal.id = "voiceModal";
+  voiceModal.setAttribute("role","dialog");
+  voiceModal.setAttribute("aria-modal","true");
+  voiceModal.setAttribute("aria-label","Ajustes de voz");
   document.body.appendChild(voiceModal);
   renderVoiceModal();
 }
@@ -170,10 +193,14 @@ function renderVoiceModal(){
   const vs = allVoices();
   const en = vs.filter(v=>/^en/i.test(v.lang));
   const pool = en.length ? en : vs;
-  const sorted = [...pool].sort((a,b)=>(isNatural(b)?1:0)-(isNatural(a)?1:0));
+  const sorted = [...pool].sort((a,b)=>{
+    const aUS = /en[-_]US/i.test(a.lang)?1:0, bUS = /en[-_]US/i.test(b.lang)?1:0;
+    const aL = a.localService===true?1:0, bL = b.localService===true?1:0;
+    return (bUS-aUS) || (bL-aL);
+  });
   const options = sorted.map(v=>`
-    <option value="${v.name.replace(/"/g,'&quot;')}" ${VOICE && v.name===VOICE.name?"selected":""}>
-      ${v.name} — ${v.lang}${isNatural(v)?" · NATURAL":""}
+    <option value="${esc(v.name)}" ${VOICE && v.name===VOICE.name?"selected":""}>
+      ${esc(v.name)} — ${esc(v.lang)}${v.localService===true?" · SISTEMA":""}
     </option>`).join("");
   voiceModal.innerHTML = `
     <div class="voice-modal">
@@ -184,8 +211,8 @@ function renderVoiceModal(){
         <b>En Firefox las voces naturales vienen del sistema operativo</b>: instala voces en inglés en los ajustes de tu SO (Windows: Configuración → Hora e idioma → Voz; macOS: Ajustes → Accesibilidad → Contenido leído) y recarga la página.</p>`
       : `
         <label class="vm-label">voz</label>
-        <select id="vmSelect" class="vm-select">${options}</select>
-        <div class="vm-natural">Voces marcadas <b>· NATURAL</b> suenan humanas (vienen de tu sistema, no de un servidor). En Firefox casi todas las del sistema lo son.</div>`}
+        <select id="vmSelect" class="vm-select" aria-label="Elegir voz">${options}</select>
+        <div class="vm-natural">Las marcadas <b>· SISTEMA</b> vienen de tu sistema operativo (suelen sonar más naturales); el resto son voces en línea del navegador. Escucha la muestra y quédate con la que mejor suene — no todas las locales son humanas ni todas las remotas robóticas.</div>`}
       <div class="vm-slider-row">
         <label class="vm-label">velocidad <b id="vmRateVal">${(VOICE_SETTINGS.rate!=null?VOICE_SETTINGS.rate:1).toFixed(2)}×</b></label>
         <input type="range" id="vmRate" min="0.6" max="1.4" step="0.05" value="${VOICE_SETTINGS.rate!=null?VOICE_SETTINGS.rate:1}">
@@ -242,28 +269,26 @@ function lookup(word){
 
 /* ---------- POPOVER DE PALABRA ---------- */
 const wordPop = document.getElementById("wordPop");
-let popPin = null;
 function openWordPop(word, anchor){
   const clean = stripWord(word);
+  if(!clean) return;
   const entry = lookup(word);
   const note = PRON_NOTES[clean];
-  if(!clean){ return; }
+  const isFav = S.favorites.some(f=>f.w===clean);
   const rect = anchor.getBoundingClientRect();
-  popPin = anchor;
   wordPop.innerHTML = `
-    <div class="wp-word">${clean}</div>
-    <div class="wp-es">${entry ? entry.es : "— toca escuchar —"}</div>
-    ${note ? `<div class="wp-note">${note}</div>` : ""}
+    <div class="wp-word" lang="en">${esc(clean)}</div>
+    <div class="wp-es">${entry ? esc(entry.es) : "sin traducción en el diccionario local"}</div>
+    ${note ? `<div class="wp-note">${esc(note)}</div>` : ""}
     <div>
-      <button class="wp-speak" data-say="${clean}">🔊 ESCUCHAR</button>
-      ${entry ? `<button class="wp-save" data-save="${clean}" data-es="${entry.es}">+ guardar</button>` : ""}
+      <button class="wp-speak" data-say="${esc(clean)}">🔊 ESCUCHAR</button>
+      ${entry && !isFav ? `<button class="wp-save" data-save="${esc(clean)}" data-es="${esc(entry.es)}">★ guardar</button>` : ""}
+      ${isFav ? `<span class="wp-faved">★ en favoritos</span>` : ""}
     </div>`;
   positionPop(rect);
   wordPop.hidden = false;
   if(!S.wordsTapped.includes(clean)){
-    S.wordsTapped.push(clean); save(); addXP(1);
-  } else {
-    speak(clean);
+    S.wordsTapped.push(clean); save();
   }
 }
 function positionPop(rect){
@@ -278,8 +303,22 @@ wordPop.addEventListener("click", e=>{
   const say = e.target.closest("[data-say]");
   if(say){ speak(say.dataset.say); return; }
   const sv = e.target.closest("[data-save]");
-  if(sv){ toast(`«${sv.dataset.save}» guardada en tu vocabulario`, "good"); wordPop.hidden = true; return; }
+  if(sv){
+    const w = sv.dataset.save, es = sv.dataset.es;
+    if(!S.favorites.some(f=>f.w===w)){
+      S.favorites.push({w, es}); save();
+      toast(`«${w}» guardada en favoritos`, "good");
+    }
+    wordPop.hidden = true;
+    return;
+  }
   if(e.target===wordPop) wordPop.hidden = true;
+});
+document.addEventListener("keydown", e=>{  // FD P2: Escape cierra popover y modal
+  if(e.key==="Escape"){
+    wordPop.hidden = true;
+    if(voiceModal) closeVoiceModal();
+  }
 });
 document.addEventListener("click", e=>{
   if(!wordPop.hidden && !wordPop.contains(e.target) && !e.target.closest(".rword")){
@@ -288,7 +327,9 @@ document.addEventListener("click", e=>{
 });
 window.addEventListener("scroll", ()=>{ wordPop.hidden = true; }, {passive:true});
 
-/* ---------- HOME ---------- */
+/* ---------- HOME (FD-05: cifras derivadas) ---------- */
+function curatedDone(){ return READINGS.filter(r=>S.readingsDone.includes(r.id)).length; }
+function booksDone(){ return S.readingsDone.filter(id=>String(id).startsWith("b")).length; }
 function refreshTopStats(){
   const due = Phrases.dueCount();
   document.getElementById("hmXp").textContent = S.xp;
@@ -301,45 +342,54 @@ function renderHome(){
   refreshTopStats();
   const grid = document.querySelector(".home-grid");
   const due = Phrases.dueCount();
-  const pronAvg = S.pronScores.length
-    ? Math.round(S.pronScores.slice(-12).reduce((a,b)=>a+b.score,0)/Math.min(S.pronScores.length,12)) : null;
+  const deckCount = [...new Set(PHRASES.map(p=>p.deck))].length;
+  const auto = S.pronScores.filter(r=>!r.self);
+  const pronAvg = auto.length
+    ? Math.round(auto.slice(-12).filter(r=>r.ok).length / Math.min(auto.length,12) * 100) : null;
   grid.innerHTML = `
     <button class="taller t-teal" data-view="reading">
       <span class="taller-num">TALLER Nº 1</span>
       <div class="taller-ico">¶</div>
       <div class="taller-name">Lectura viva</div>
-      <p class="taller-desc">Cinco relatos por niveles. Toca cualquier palabra y aparece su traducción con nota fonética. Lee con la voz guía tipo karaoke y gana XP con el quiz.</p>
-      <div class="taller-stat">${S.readingsDone.length}/5 relatos completados</div>
+      <p class="taller-desc">${READINGS.length} relatos por niveles y tu propia biblioteca de libros. Toca cualquier palabra y aparece su traducción con nota fonética. Lee con la voz guía tipo karaoke y gana XP con el quiz.</p>
+      <div class="taller-stat">${curatedDone()}/${READINGS.length} relatos completados${Reading.loadBooks().length ? " · "+booksDone()+" libros leídos" : ""}</div>
     </button>
     <button class="taller t-terra" data-view="pronunciation">
       <span class="taller-num">TALLER Nº 2</span>
       <div class="taller-ico">✧</div>
       <div class="taller-name">Laboratorio de voz</div>
-      <p class="taller-desc">El micrófono te escucha y califica tu pronunciación. Pares mínimos diseñados para hispanohablantes: ship/sheep, think/sink, very/berry…</p>
-      <div class="taller-stat">${pronAvg!==null ? "precisión reciente: "+pronAvg+"%" : "aún sin intentos"}</div>
+      <p class="taller-desc">El micrófono te escucha y te dice si entendió la palabra. Pares mínimos diseñados para hispanohablantes: ship/sheep, think/sink, very/berry…</p>
+      <div class="taller-stat">${pronAvg!==null ? "reconocimiento reciente: "+pronAvg+"%" : "aún sin intentos"}</div>
     </button>
     <button class="taller t-gold" data-view="phrases">
       <span class="taller-num">TALLER Nº 3</span>
       <div class="taller-ico">❝</div>
       <div class="taller-name">Frases que se quedan</div>
-      <p class="taller-desc">36 frases reales en 6 mazos, con repetición espaciada: cada frase regresa justo antes de que la olvides. Escúchala, dila, apruébala.</p>
-      <div class="taller-stat">${due > 0 ? due+" frases esperan repaso" : "todo repasado por hoy"}</div>
+      <p class="taller-desc">${PHRASES.length} frases reales en ${deckCount} mazos, con repetición espaciada: cada frase regresa justo antes de que la olvides. Escúchala, dila, apruébala.</p>
+      <div class="taller-stat">${due > 0 ? due+" frases esperan repaso" : "sin frases vencidas ahora"}</div>
     </button>`;
 }
 
-/* ---------- RESET ---------- */
+/* ---------- RESET (FD-02: alcance claro + oferta de respaldo) ---------- */
 document.getElementById("resetBtn").addEventListener("click", ()=>{
-  if(confirm("¿Seguro? Se borrarán tu XP, racha y todo tu progreso.")){
-    localStorage.removeItem(SAVE_KEY);
-    S = structuredClone(DEFAULT_STATE);
-    save(); refreshTopStats(); renderHome();
-    toast("Progreso reiniciado. Página en blanco.", "bad");
+  if(S.xp>0 && confirm("¿Quieres descargar un respaldo de tu progreso ANTES de reiniciar?\n\n(acepta = descargar, cancela = seguir sin respaldo)")){
+    if(typeof Stats!=="undefined" && Stats.exportBackup) Stats.exportBackup();
+    setTimeout(askReset, 1200);
+  } else {
+    askReset();
+  }
+  function askReset(){
+    if(confirm("¿Reiniciar el progreso?\n\nSe borran: XP, racha, frases y su historial, vocabulario y favoritos.\nSe conservan: tus libros importados y la voz elegida.")){
+      localStorage.removeItem(SAVE_KEY);
+      S = structuredClone(DEFAULT_STATE);
+      save(); refreshTopStats(); renderHome();
+      toast("Progreso reiniciado. Tus libros siguen en la biblioteca.", "bad");
+    }
   }
 });
 
 /* ---------- ARRANQUE ---------- */
 function boot(){
-  checkStreak();
   renderHome();
   navigate("home");
 }
