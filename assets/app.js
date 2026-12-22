@@ -101,26 +101,127 @@ document.addEventListener("click", e=>{
 
 /* ---------- TTS (voz) ---------- */
 let VOICE = null;
+const VOICE_KEY = "fd_voice";
+let VOICE_SETTINGS = {name:null, rate:1, pitch:1};
+try{ Object.assign(VOICE_SETTINGS, JSON.parse(localStorage.getItem(VOICE_KEY)||"{}")); }catch(e){}
+
+function allVoices(){
+  return ("speechSynthesis" in window) ? speechSynthesis.getVoices() : [];
+}
+function isNatural(v){
+  return /natural|neural|enhanced|premium|siri|libby|aria|jenny|sonia|emma|samantha|zira|guy|google (us|uk) english/i.test(v.name)
+      || (v.localService === true && /^en/i.test(v.lang));
+}
 function pickVoice(){
-  const vs = speechSynthesis.getVoices();
-  VOICE = vs.find(v=>/en[-_]US/i.test(v.lang) && /female|samantha|zira|aria|jenny/i.test(v.name))
-       || vs.find(v=>/en[-_]US/i.test(v.lang))
-       || vs.find(v=>/^en/i.test(v.lang)) || null;
+  const vs = allVoices();
+  if(VOICE_SETTINGS.name){
+    const saved = vs.find(v=>v.name===VOICE_SETTINGS.name);
+    if(saved){ VOICE = saved; return; }
+  }
+  const en = vs.filter(v=>/^en/i.test(v.lang));
+  VOICE = en.find(v=>isNatural(v) && /en[-_]US/i.test(v.lang))
+       || en.find(v=>isNatural(v))
+       || en.find(v=>/en[-_]US/i.test(v.lang))
+       || en[0] || null;
 }
 if("speechSynthesis" in window){
   pickVoice();
-  speechSynthesis.onvoiceschanged = pickVoice;
+  speechSynthesis.onvoiceschanged = ()=>{ pickVoice(); renderVoiceModal(); };
+  // Firefox puede tardar en cargar las voces y no disparar el evento: sondeo
+  let polls = 0;
+  const poll = ()=>{
+    if(allVoices().length || polls>12){ pickVoice(); renderVoiceModal(); return; }
+    polls++; setTimeout(poll, 500);
+  };
+  poll();
 }
-function speak(text, rate=1, onEnd){
+function speak(text, rate, onEnd){
   if(!("speechSynthesis" in window)){ toast("Tu navegador no soporta voz sintética."); onEnd&&onEnd(); return; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US"; u.rate = rate; u.pitch = 1;
+  u.lang = (VOICE && VOICE.lang) || "en-US";
+  u.rate = (rate!=null ? rate : (VOICE_SETTINGS.rate!=null ? VOICE_SETTINGS.rate : 1));
+  u.pitch = (VOICE_SETTINGS.pitch!=null ? VOICE_SETTINGS.pitch : 1);
   if(VOICE) u.voice = VOICE;
   if(onEnd) u.onend = onEnd;
   speechSynthesis.speak(u);
 }
 function stopSpeak(){ if("speechSynthesis" in window) speechSynthesis.cancel(); }
+
+/* ---------- PANEL DE AJUSTES DE VOZ ---------- */
+const voiceGear = document.getElementById("voiceGear");
+let voiceModal = null;
+voiceGear.addEventListener("click", ()=>{ voiceModal ? closeVoiceModal() : openVoiceModal(); });
+
+function openVoiceModal(){
+  if(voiceModal) return;
+  voiceModal = document.createElement("div");
+  voiceModal.className = "modal-overlay";
+  voiceModal.id = "voiceModal";
+  document.body.appendChild(voiceModal);
+  renderVoiceModal();
+}
+function closeVoiceModal(){
+  if(!voiceModal) return;
+  voiceModal.remove(); voiceModal = null;
+}
+function renderVoiceModal(){
+  if(!voiceModal) return;
+  const vs = allVoices();
+  const en = vs.filter(v=>/^en/i.test(v.lang));
+  const pool = en.length ? en : vs;
+  const sorted = [...pool].sort((a,b)=>(isNatural(b)?1:0)-(isNatural(a)?1:0));
+  const options = sorted.map(v=>`
+    <option value="${v.name.replace(/"/g,'&quot;')}" ${VOICE && v.name===VOICE.name?"selected":""}>
+      ${v.name} — ${v.lang}${isNatural(v)?" · NATURAL":""}
+    </option>`).join("");
+  voiceModal.innerHTML = `
+    <div class="voice-modal">
+      <div class="vm-kicker">ajustes de estudio</div>
+      <h3 class="vm-title">Voz del lector</h3>
+      ${vs.length===0 ? `
+        <p class="vm-empty">Tu navegador aún no reporta voces instaladas.<br>
+        <b>En Firefox las voces naturales vienen del sistema operativo</b>: instala voces en inglés en los ajustes de tu SO (Windows: Configuración → Hora e idioma → Voz; macOS: Ajustes → Accesibilidad → Contenido leído) y recarga la página.</p>`
+      : `
+        <label class="vm-label">voz</label>
+        <select id="vmSelect" class="vm-select">${options}</select>
+        <div class="vm-natural">Voces marcadas <b>· NATURAL</b> suenan humanas (vienen de tu sistema, no de un servidor). En Firefox casi todas las del sistema lo son.</div>`}
+      <div class="vm-slider-row">
+        <label class="vm-label">velocidad <b id="vmRateVal">${(VOICE_SETTINGS.rate!=null?VOICE_SETTINGS.rate:1).toFixed(2)}×</b></label>
+        <input type="range" id="vmRate" min="0.6" max="1.4" step="0.05" value="${VOICE_SETTINGS.rate!=null?VOICE_SETTINGS.rate:1}">
+      </div>
+      <div class="vm-slider-row">
+        <label class="vm-label">tono <b id="vmPitchVal">${(VOICE_SETTINGS.pitch!=null?VOICE_SETTINGS.pitch:1).toFixed(2)}</b></label>
+        <input type="range" id="vmPitch" min="0.7" max="1.3" step="0.05" value="${VOICE_SETTINGS.pitch!=null?VOICE_SETTINGS.pitch:1}">
+      </div>
+      <div class="vm-actions">
+        <button class="btn btn-teal" id="vmTest">🔊 escuchar muestra</button>
+        <button class="btn btn-primary" id="vmSave">guardar</button>
+      </div>
+      <div class="vm-note">Estos ajustes se aplican a todo: lectura karaoke, frases y laboratorio.</div>
+    </div>`;
+  voiceModal.addEventListener("click", e=>{ if(e.target===voiceModal) closeVoiceModal(); });
+  const sel = voiceModal.querySelector("#vmSelect");
+  if(sel) sel.onchange = ()=>{
+    VOICE_SETTINGS.name = sel.value;
+    pickVoice();
+  };
+  const rateI = voiceModal.querySelector("#vmRate");
+  rateI.oninput = ()=>{ VOICE_SETTINGS.rate = parseFloat(rateI.value); voiceModal.querySelector("#vmRateVal").textContent = VOICE_SETTINGS.rate.toFixed(2)+"×"; };
+  const pitchI = voiceModal.querySelector("#vmPitch");
+  pitchI.oninput = ()=>{ VOICE_SETTINGS.pitch = parseFloat(pitchI.value); voiceModal.querySelector("#vmPitchVal").textContent = VOICE_SETTINGS.pitch.toFixed(2); };
+  voiceModal.querySelector("#vmTest").onclick = ()=>{
+    VOICE_SETTINGS.name = sel ? sel.value : VOICE_SETTINGS.name;
+    speak("Hello! This is how I will read your English books and phrases. Pretty natural, right?", null);
+  };
+  voiceModal.querySelector("#vmSave").onclick = ()=>{
+    if(sel) VOICE_SETTINGS.name = sel.value;
+    localStorage.setItem(VOICE_KEY, JSON.stringify(VOICE_SETTINGS));
+    pickVoice();
+    toast("Voz guardada: " + (VOICE ? VOICE.name : "predeterminada"), "good");
+    closeVoiceModal();
+  };
+}
 
 /* ---------- UTILIDADES DE PALABRAS ---------- */
 function stripWord(w){ return w.replace(/[^a-zA-Z'’-]/g,"").toLowerCase(); }
@@ -146,7 +247,7 @@ function openWordPop(word, anchor){
   const clean = stripWord(word);
   const entry = lookup(word);
   const note = PRON_NOTES[clean];
-  if(!entry && !note) { speak(word); return; } // solo escuchar
+  if(!clean){ return; }
   const rect = anchor.getBoundingClientRect();
   popPin = anchor;
   wordPop.innerHTML = `
