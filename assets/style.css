@@ -758,6 +758,12 @@ body{
 .lib-del:hover{border-color:var(--terra);background:#F6DDD2}
 .mark-note{color:var(--ink-soft);font-size:14.5px;line-height:1.6;max-width:60ch;margin:12px 0 16px}
 
+/* ================= RESPALDO ================= */
+.backup-sec{border:2px dashed var(--teal);border-radius:var(--r-md);background:#E4EFE9;padding:22px 24px}
+.bk-desc{color:var(--ink-soft);font-size:14px;line-height:1.65;max-width:64ch;margin:6px 0 18px}
+.bk-btns{display:flex;gap:14px;flex-wrap:wrap}
+.bk-note{margin-top:12px;font-size:13px;color:var(--teal-deep);font-weight:600}
+
 /* ================= RESPONSIVE II (módulos) ================= */
 @media(max-width:860px){
   .drill-grid,.ds-words,.deck-grid,.st-grid{grid-template-columns:1fr}

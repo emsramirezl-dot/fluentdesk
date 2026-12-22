@@ -442,5 +442,5 @@ const Reading = (()=>{
     gl.appendChild(row);
   }
 
-  return {renderList, openReader};
+  return {renderList, openReader, loadBooks, saveBooks};
 })();
