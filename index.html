@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FluentDesk — Estudio de inglés para hispanohablantes</title>
+<meta name="description" content="Lectura interactiva, laboratorio de pronunciación y frases con repetición espaciada. Diseñado para hispanohablantes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Karla:ital,wght@0,300..800;1,300..800&family=Spline+Sans+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- GRAIN OVERLAY -->
+<div class="grain" aria-hidden="true"></div>
+
+<!-- APP SHELL -->
+<div class="shell">
+
+  <!-- ============ SIDE RAIL NAV ============ -->
+  <nav class="rail" id="rail">
+    <div class="rail-brand">
+      <div class="brand-mark">F<span class="brand-star">*</span></div>
+      <div class="brand-name">FluentDesk</div>
+      <div class="brand-tag">estudio de inglés</div>
+    </div>
+    <div class="rail-links" id="railLinks">
+      <button class="rail-link" data-view="home">
+        <span class="rl-ico">◐</span><span class="rl-txt">Estudio</span>
+      </button>
+      <button class="rail-link" data-view="reading">
+        <span class="rl-ico">¶</span><span class="rl-txt">Lectura</span>
+      </button>
+      <button class="rail-link" data-view="pronunciation">
+        <span class="rl-ico">✧</span><span class="rl-txt">Pronunciación</span>
+      </button>
+      <button class="rail-link" data-view="phrases">
+        <span class="rl-ico">❝</span><span class="rl-txt">Frases</span>
+      </button>
+      <button class="rail-link" data-view="stats">
+        <span class="rl-ico">▦</span><span class="rl-txt">Progreso</span>
+      </button>
+    </div>
+    <div class="rail-streak" id="railStreak">
+      <div class="streak-flame">✶</div>
+      <div class="streak-num" id="railStreakNum">0</div>
+      <div class="streak-label">días seguidos</div>
+    </div>
+    <button class="rail-reset" id="resetBtn" title="Reiniciar progreso">reiniciar progreso</button>
+  </nav>
+
+  <!-- ============ MAIN ============ -->
+  <main class="stage">
+
+    <!-- ---------- HOME ---------- -->
+    <section class="view" id="view-home">
+      <header class="hero">
+        <div class="hero-kicker">vol. 01 — edición del estudiante hispanohablante</div>
+        <h1 class="hero-title">El inglés se <em>lee</em>, se <em>pronuncia</em> y se <em>vive</em>.</h1>
+        <p class="hero-sub">Tres talleres en un solo escritorio: textos con traducción al toque, un laboratorio de voz que te escucha, y frases que vuelven justo antes de que las olvides.</p>
+        <div class="hero-meta">
+          <div class="hm-item"><span id="hmXp">0</span><label>XP total</label></div>
+          <div class="hm-item"><span id="hmLevel">1</span><label>nivel</label></div>
+          <div class="hm-item"><span id="hmStreak">0</span><label>días</label></div>
+          <div class="hm-item"><span id="hmDue">0</span><label>frases por repasar</label></div>
+        </div>
+      </header>
+
+      <div class="home-grid">
+        <!-- placeholder: talleres -->
+      </div>
+    </section>
+
+    <!-- ---------- READING ---------- -->
+    <section class="view" id="view-reading">
+      <div class="view-head">
+        <div>
+          <div class="view-kicker">taller uno</div>
+          <h2 class="view-title">Lectura viva</h2>
+        </div>
+        <p class="view-lede">Toca cualquier palabra para traducirla y escucharla. Activa la lectura guiada y sigue el resaltado karaoke.</p>
+      </div>
+      <div id="readingList" class="card-list"></div>
+      <div id="readingReader" class="reader" hidden></div>
+    </section>
+
+    <!-- ---------- PRONUNCIATION ---------- -->
+    <section class="view" id="view-pronunciation">
+      <div class="view-head">
+        <div>
+          <div class="view-kicker">taller dos</div>
+          <h2 class="view-title">Laboratorio de voz</h2>
+        </div>
+        <p class="view-lede">Los sonidos que más le cuestan a un hispanohablante, entrenados con pares mínimos y reconocimiento de voz.</p>
+      </div>
+      <div id="pronRoot"></div>
+    </section>
+
+    <!-- ---------- PHRASES ---------- -->
+    <section class="view" id="view-phrases">
+      <div class="view-head">
+        <div>
+          <div class="view-kicker">taller tres</div>
+          <h2 class="view-title">Frases que se quedan</h2>
+        </div>
+        <p class="view-lede">Repetición espaciada: cada frase vuelve justo antes de que la olvides. Escúchala, dila, apréndetela.</p>
+      </div>
+      <div id="phrasesRoot"></div>
+    </section>
+
+    <!-- ---------- STATS ---------- -->
+    <section class="view" id="view-stats">
+      <div class="view-head">
+        <div>
+          <div class="view-kicker">cuaderno de bitácora</div>
+          <h2 class="view-title">Tu progreso</h2>
+        </div>
+      </div>
+      <div id="statsRoot"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- MOBILE TAB BAR -->
+<nav class="tabbar" id="tabbar">
+  <button class="tab" data-view="home">◐<span>Estudio</span></button>
+  <button class="tab" data-view="reading">¶<span>Lectura</span></button>
+  <button class="tab" data-view="pronunciation">✧<span>Voz</span></button>
+  <button class="tab" data-view="phrases">❝<span>Frases</span></button>
+  <button class="tab" data-view="stats">▦<span>Progreso</span></button>
+</nav>
+
+<!-- TOAST -->
+<div class="toast-wrap" id="toastWrap"></div>
+<!-- WORD POPOVER -->
+<div class="word-pop" id="wordPop" hidden></div>
+<!-- XP FLY -->
+<div class="xp-fly" id="xpFly" hidden>+15 XP</div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/reading.js"></script>
+<script src="assets/pron.js"></script>
+<script src="assets/phrases.js"></script>
+<script src="assets/stats.js"></script>
+</body>
+</html>
